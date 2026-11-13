@@ -1,0 +1,16 @@
+# Python virtual environment
+.venv/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Logs
+logs/*.log
+
+# Server process ID
+logs/*.pid
+
+# Environment variables
+.env
+.env.*
