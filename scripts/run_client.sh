@@ -6,6 +6,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 
+PROCESS_UTILS_FILE="$SCRIPT_DIR/process_utils.sh"
+
+if [ ! -r "$PROCESS_UTILS_FILE" ]; then
+    echo "Error: Process utilities not found or unreadable: $PROCESS_UTILS_FILE"
+    exit 1
+fi
+
+source "$PROCESS_UTILS_FILE"
+
 VENV_PYTHON="$PROJECT_DIR/.venv/bin/python"
 CLIENT_FILE="$PROJECT_DIR/client.py"
 PID_FILE="$PROJECT_DIR/logs/server.pid"
@@ -30,31 +39,40 @@ if [ ! -f "$CLIENT_FILE" ]; then
 fi
 
 # Check server PID file
-if [ ! -f "$PID_FILE" ]; then
+if [ ! -e "$PID_FILE" ] && [ ! -L "$PID_FILE" ]; then
     echo "Error: UDP server is not running."
     echo "Run ./scripts/run_server.sh first."
     exit 1
 fi
 
-SERVER_PID="$(cat "$PID_FILE")"
-
-# Validate PID
-if [[ ! "$SERVER_PID" =~ ^[0-9]+$ ]]; then
-    echo "Error: Invalid server PID."
+if process_utils_read_pid_file "$PID_FILE"; then
+    :
+else
+    PID_FILE_STATUS=$?
+    if [ "$PID_FILE_STATUS" -eq 2 ]; then
+        echo "Error: Invalid server PID file."
+    else
+        echo "Error: Server PID file is unreadable."
+    fi
     exit 1
 fi
 
-# Check server process
-if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-    echo "Error: UDP server process not found."
-    exit 1
-fi
+SERVER_PID="$PROCESS_UTILS_PID"
+SERVER_START_TIME="$PROCESS_UTILS_START_TIME"
 
-# Verify process identity
-PROCESS_CMD="$(tr '\0' ' ' < "/proc/$SERVER_PID/cmdline")"
-
-if [[ "$PROCESS_CMD" != *"$SERVER_FILE"* ]]; then
-    echo "Error: PID does not belong to our UDP server."
+if process_utils_is_server \
+    "$SERVER_PID" \
+    "$SERVER_START_TIME" \
+    "$VENV_PYTHON" \
+    "$SERVER_FILE"; then
+    :
+else
+    SERVER_CHECK_STATUS=$?
+    if [ "$SERVER_CHECK_STATUS" -eq 2 ]; then
+        echo "Error: Could not verify UDP server identity."
+    else
+        echo "Error: UDP server is absent, stale, or does not match the PID file."
+    fi
     exit 1
 fi
 
