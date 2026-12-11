@@ -1,4 +1,5 @@
 import socket
+import sys #Jenkins pourrait croire que le test a réussi alors que le serveur n'a jamais répondu.
 
 HOST = "127.0.0.1"
 PORT = 5000
@@ -20,3 +21,4 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
 
     except socket.timeout:
         print("Aucune réponse reçue : délai dépassé.")
+        sys.exit(1)
